@@ -1,0 +1,64 @@
+id: b2c3d4e5-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+name: Azure Storage account or blob container set to public access
+description: |
+  Detects Azure control-plane operations that grant public network access to
+  Azure Storage accounts or blob containers. Publicly accessible storage is a
+  primary data-exfiltration vector — historical incidents (Capital One 2019,
+  multiple Microsoft Power Apps exposures 2021) trace back to this control gap.
+  Pair this detection with the Azure Policy initiative in
+  ../iac-guardrails/policies/deny-public-storage.bicep to prevent at deploy-time.
+severity: Medium
+status: Available
+requiredDataConnectors:
+  - connectorId: AzureActivity
+    dataTypes:
+      - AzureActivity
+queryFrequency: 15m
+queryPeriod: 15m
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Exfiltration
+  - Collection
+relevantTechniques:
+  - T1530
+query: |
+  AzureActivity
+  | where TimeGenerated > ago(15m)
+  | where OperationNameValue in~ (
+      "Microsoft.Storage/storageAccounts/write",
+      "Microsoft.Storage/storageAccounts/blobServices/containers/write"
+    )
+  | where ActivityStatusValue == "Success"
+  | extend RequestBody = tostring(parse_json(tostring(Properties)).requestbody)
+  | where RequestBody has_any ("\"publicNetworkAccess\":\"Enabled\"",
+                               "\"allowBlobPublicAccess\":true",
+                               "\"publicAccess\":\"Container\"",
+                               "\"publicAccess\":\"Blob\"")
+  | project TimeGenerated, Caller, CallerIpAddress, OperationNameValue, ResourceId,
+            SubscriptionId, ResourceGroup, Resource, RequestBody, CorrelationId
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: Caller
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: CallerIpAddress
+  - entityType: AzureResource
+    fieldMappings:
+      - identifier: ResourceId
+        columnName: ResourceId
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    reopenClosedIncident: false
+    lookbackDuration: 4h
+    matchingMethod: Selected
+    groupByEntities:
+      - Account
+eventGroupingSettings:
+  aggregationKind: SingleAlert
+suppressionEnabled: false

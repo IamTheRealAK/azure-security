@@ -1,0 +1,81 @@
+id: 3f8b2c1a-7d4e-4a5b-9c6f-1e2d3b4a5c6d
+name: Entra ID tier-0 role activated or assigned outside business hours
+description: |
+  Detects activation or assignment of an Entra ID tier-0 role (Global Administrator,
+  Privileged Role Administrator, Security Administrator, etc.) outside the configured
+  business-hours window. Tier-0 role activation should align with documented
+  change windows and approved tickets — out-of-hours activity warrants immediate
+  analyst review.
+severity: High
+status: Available
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes:
+      - AuditLogs
+queryFrequency: 15m
+queryPeriod: 15m
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Persistence
+  - PrivilegeEscalation
+relevantTechniques:
+  - T1078.004
+  - T1098.003
+query: |
+  let Tier0Roles = dynamic([
+    "Global Administrator",
+    "Privileged Role Administrator",
+    "Security Administrator",
+    "Conditional Access Administrator",
+    "Exchange Administrator",
+    "SharePoint Administrator",
+    "User Administrator",
+    "Application Administrator",
+    "Cloud Application Administrator"
+  ]);
+  let BusinessHoursStart = 7;
+  let BusinessHoursEnd = 19;
+  let BusinessDays = dynamic([1, 2, 3, 4, 5]);
+  AuditLogs
+  | where TimeGenerated > ago(15m)
+  | where Category == "RoleManagement"
+  | where OperationName in (
+      "Add member to role",
+      "Add eligible member to role",
+      "Add member to role completed (PIM activation)"
+    )
+  | extend TargetRole = tostring(TargetResources[0].modifiedProperties[1].newValue)
+  | extend TargetRoleClean = trim('"', TargetRole)
+  | where TargetRoleClean in (Tier0Roles)
+  | extend HourOfDay = datetime_part("Hour", TimeGenerated)
+  | extend DayOfWeek = dayofweek(TimeGenerated) / 1d
+  | where HourOfDay < BusinessHoursStart or HourOfDay >= BusinessHoursEnd or DayOfWeek !in (BusinessDays)
+  | extend ActorUPN = tostring(InitiatedBy.user.userPrincipalName)
+  | extend ActorIP = tostring(InitiatedBy.user.ipAddress)
+  | extend TargetUPN = tostring(TargetResources[0].userPrincipalName)
+  | project TimeGenerated, OperationName, TargetRoleClean, ActorUPN, ActorIP, TargetUPN, CorrelationId
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: ActorUPN
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: TargetUPN
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: ActorIP
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    reopenClosedIncident: false
+    lookbackDuration: 1h
+    matchingMethod: AllEntities
+eventGroupingSettings:
+  aggregationKind: SingleAlert
+suppressionDuration: PT5M
+suppressionEnabled: false

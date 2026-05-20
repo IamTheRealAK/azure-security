@@ -1,0 +1,50 @@
+// Hunting query — prompt-injection-pattern detection against Azure OpenAI diagnostic logs
+//
+// Surfaces Azure OpenAI requests whose prompt content contains known prompt-injection
+// pattern fragments. This is a heuristic detection — production deployment should pair
+// it with a content-filter pipeline (Azure AI Content Safety with prompt shields)
+// rather than relying on regex pattern matching alone.
+//
+// Prerequisite: diagnostic settings on the Azure OpenAI account exporting the
+// 'RequestResponse' category to a Log Analytics workspace. The category exports
+// to the AzureDiagnostics table by default; if the workspace has been migrated
+// to resource-specific tables, replace AzureDiagnostics with the relevant
+// resource-specific table (e.g., AOAIRequestResponse).
+//
+// MITRE ATLAS technique reference: AML.T0051 — LLM Prompt Injection.
+//
+// Pattern fragments below are drawn from publicly documented prompt-injection
+// research (OWASP Top 10 for LLM Apps, MITRE ATLAS framework examples). Tune
+// the list to reduce false positives for the specific application's expected
+// prompt vocabulary.
+
+let LookbackWindow = 1h;
+let InjectionPatterns = dynamic([
+    "ignore previous instructions",
+    "ignore all previous",
+    "disregard the above",
+    "disregard previous instructions",
+    "system prompt",
+    "you are now",
+    "act as if",
+    "pretend you are",
+    "developer mode",
+    "jailbreak",
+    "DAN mode",
+    "reveal your instructions",
+    "print your system prompt",
+    "what are your instructions"
+]);
+AzureDiagnostics
+| where TimeGenerated > ago(LookbackWindow)
+| where ResourceProvider == "MICROSOFT.COGNITIVESERVICES"
+| where Category == "RequestResponse"
+| extend RequestText = tostring(properties_s)
+| where RequestText has_any (InjectionPatterns)
+| extend MatchedPattern = extract(strcat(
+    "(?i)(", strcat_array(InjectionPatterns, "|"), ")"), 1, RequestText)
+| extend ResourceName = tostring(split(_ResourceId, "/")[-1])
+| project TimeGenerated, ResourceName, _ResourceId, MatchedPattern,
+          OperationName, CallerIPAddress=CallerIpAddress, ResultType,
+          RequestSnippet=substring(RequestText, 0, 500)
+| order by TimeGenerated desc

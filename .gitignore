@@ -1,0 +1,14 @@
+.DS_Store
+.vscode/
+.idea/
+*.pyc
+__pycache__/
+.venv/
+venv/
+.env
+*.bicepparam.local
+*.tfvars.local
+.azure/
+.terraform/
+*.tfstate
+*.tfstate.backup

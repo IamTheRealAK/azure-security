@@ -1,0 +1,22 @@
+{
+  "displayName": "CA004 — Block sign-ins with High sign-in risk (Identity Protection)",
+  "state": "enabledForReportingButNotEnforced",
+  "conditions": {
+    "users": {
+      "includeUsers": ["All"],
+      "excludeUsers": [
+        "<break-glass-account-1-objectId>",
+        "<break-glass-account-2-objectId>"
+      ]
+    },
+    "applications": {
+      "includeApplications": ["All"]
+    },
+    "clientAppTypes": ["all"],
+    "signInRiskLevels": ["high"]
+  },
+  "grantControls": {
+    "operator": "OR",
+    "builtInControls": ["block"]
+  }
+}

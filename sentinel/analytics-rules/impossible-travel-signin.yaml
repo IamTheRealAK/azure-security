@@ -1,0 +1,77 @@
+id: c3d4e5f6-7a8b-4c9d-0e1f-2a3b4c5d6e7f
+name: Impossible travel — same user, two geographies, infeasible interval
+description: |
+  Detects sign-in pairs for the same user account that occur from geographically
+  distant locations within a window that no commercial-aviation travel could
+  satisfy. Tunes around VPN exit-node noise by excluding sign-ins from known
+  corporate VPN egress IPs (replace the empty exclusion list with the tenant's
+  egress CIDR set before deployment). Complements the built-in Entra Identity
+  Protection "Atypical travel" detection rather than replacing it — this rule
+  catches successful sign-ins that Identity Protection has not yet scored.
+severity: Medium
+status: Available
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes:
+      - SigninLogs
+queryFrequency: 1h
+queryPeriod: 6h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - InitialAccess
+relevantTechniques:
+  - T1078.004
+query: |
+  let CorporateEgressIPs = dynamic([]);
+  let MinKmPerHour = 800.0;
+  let SuccessfulSignins = SigninLogs
+    | where TimeGenerated > ago(6h)
+    | where ResultType == 0
+    | where isnotempty(LocationDetails)
+    | where IPAddress !in (CorporateEgressIPs)
+    | extend Lat = todouble(LocationDetails.geoCoordinates.latitude),
+             Lon = todouble(LocationDetails.geoCoordinates.longitude),
+             City = tostring(LocationDetails.city),
+             Country = tostring(LocationDetails.countryOrRegion)
+    | where isnotnull(Lat) and isnotnull(Lon);
+  SuccessfulSignins
+  | extend PrevTime = prev(TimeGenerated, 1),
+           PrevUser = prev(UserPrincipalName, 1),
+           PrevLat = prev(Lat, 1),
+           PrevLon = prev(Lon, 1),
+           PrevCity = prev(City, 1),
+           PrevCountry = prev(Country, 1),
+           PrevIP = prev(IPAddress, 1)
+  | where UserPrincipalName == PrevUser
+  | extend IntervalHours = (toreal(datetime_diff('second', TimeGenerated, PrevTime)) / 3600.0)
+  | where IntervalHours > 0 and IntervalHours < 12
+  | extend DistanceKm = geo_distance_2points(PrevLon, PrevLat, Lon, Lat) / 1000.0
+  | where DistanceKm > 500
+  | extend KmPerHour = DistanceKm / IntervalHours
+  | where KmPerHour > MinKmPerHour
+  | project TimeGenerated, UserPrincipalName, PrevTime, PrevCity, PrevCountry, PrevIP,
+            City, Country, IPAddress, DistanceKm, IntervalHours, KmPerHour, CorrelationId
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: UserPrincipalName
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPAddress
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: PrevIP
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    matchingMethod: Selected
+    groupByEntities:
+      - Account
+    lookbackDuration: 6h
+eventGroupingSettings:
+  aggregationKind: SingleAlert

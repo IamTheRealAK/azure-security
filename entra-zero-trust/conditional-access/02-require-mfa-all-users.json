@@ -1,0 +1,33 @@
+{
+  "displayName": "CA002 — Require MFA for all users on all cloud apps",
+  "state": "enabledForReportingButNotEnforced",
+  "conditions": {
+    "users": {
+      "includeUsers": ["All"],
+      "excludeUsers": [
+        "<break-glass-account-1-objectId>",
+        "<break-glass-account-2-objectId>"
+      ]
+    },
+    "applications": {
+      "includeApplications": ["All"],
+      "excludeApplications": []
+    },
+    "clientAppTypes": ["all"],
+    "locations": {
+      "includeLocations": ["All"],
+      "excludeLocations": []
+    }
+  },
+  "grantControls": {
+    "operator": "OR",
+    "builtInControls": ["mfa"]
+  },
+  "sessionControls": {
+    "signInFrequency": {
+      "value": 8,
+      "type": "hours",
+      "isEnabled": true
+    }
+  }
+}

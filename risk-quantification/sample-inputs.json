@@ -1,0 +1,23 @@
+{
+  "name": "Ransomware against Fortune 500 healthcare provider — pre-control state",
+  "tef": {
+    "minimum": 0.5,
+    "most_likely": 1.5,
+    "maximum": 4.0
+  },
+  "vuln": {
+    "minimum": 0.05,
+    "most_likely": 0.20,
+    "maximum": 0.45
+  },
+  "plm": {
+    "minimum": 1500000,
+    "most_likely": 8000000,
+    "maximum": 25000000
+  },
+  "slm": {
+    "minimum": 3000000,
+    "most_likely": 18000000,
+    "maximum": 75000000
+  }
+}

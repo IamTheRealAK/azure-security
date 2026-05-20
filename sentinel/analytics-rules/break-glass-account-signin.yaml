@@ -1,0 +1,52 @@
+id: a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+name: Break-glass account sign-in detected
+description: |
+  Detects any sign-in attempt — successful or failed — by a designated break-glass
+  emergency-access account. Break-glass accounts are designed to be used only when
+  normal authentication paths are unavailable (e.g., during a tenant-wide outage).
+  Any sign-in must be reviewed within minutes and reconciled against an approved
+  incident ticket. Replace the placeholder UPNs below with the tenant's actual
+  break-glass account UPNs before deployment.
+severity: High
+status: Available
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes:
+      - SigninLogs
+queryFrequency: 5m
+queryPeriod: 5m
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - InitialAccess
+  - DefenseEvasion
+relevantTechniques:
+  - T1078
+query: |
+  let BreakGlassAccounts = dynamic([
+    "breakglass1@<tenantdomain>.onmicrosoft.com",
+    "breakglass2@<tenantdomain>.onmicrosoft.com"
+  ]);
+  SigninLogs
+  | where TimeGenerated > ago(5m)
+  | where UserPrincipalName in~ (BreakGlassAccounts)
+  | extend ResultStatus = case(ResultType == 0, "Success", "Failure")
+  | project TimeGenerated, UserPrincipalName, IPAddress, Location, AppDisplayName,
+            ClientAppUsed, ResultStatus, ResultDescription, ConditionalAccessStatus,
+            CorrelationId
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: UserPrincipalName
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPAddress
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+eventGroupingSettings:
+  aggregationKind: SingleAlert
+suppressionEnabled: false
